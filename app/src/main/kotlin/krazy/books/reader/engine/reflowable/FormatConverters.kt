@@ -424,6 +424,26 @@ object FormatConverters {
         return ConvertedBook(BookMetadata(title = fallbackTitle, format = BookFormat.RTF, totalChapters = chapters.size), chapters)
     }
 
+    fun convertPlainText(input: InputStream, fallbackTitle: String, byteThreshold: Int): ConvertedBook {
+        val raw = BoundedStreams.readUnboundedBytes(input).toString(Charsets.UTF_8).removePrefix("\uFEFF")
+        val body = raw
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
+            .split(Regex("\n\\s*\n"))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString("<br/><br/>") { paragraph ->
+                HtmlSplitter.escapeHtml(paragraph).replace("\n", "<br/>")
+            }
+        val html = "<h1>${HtmlSplitter.escapeHtml(fallbackTitle)}</h1><p>$body</p>"
+        val wrapped = HtmlSplitter.wrapHtml(fallbackTitle, "", html)
+        val chapters = HtmlSplitter.splitHtmlToChapters(wrapped, fallbackTitle, byteThreshold)
+        return ConvertedBook(
+            BookMetadata(title = fallbackTitle, format = BookFormat.TXT, totalChapters = chapters.size),
+            chapters
+        )
+    }
+
     fun convertMarkdown(input: InputStream, fallbackTitle: String, byteThreshold: Int): ConvertedBook {
         val raw = BoundedStreams.readUnboundedBytes(input).toString(Charsets.UTF_8)
         val renderedBody = MarkdownRenderer.toHtml(raw)

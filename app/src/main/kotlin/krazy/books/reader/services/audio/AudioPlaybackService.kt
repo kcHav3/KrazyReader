@@ -70,7 +70,8 @@ data class AudioPlaybackState(
 object TtsTextSanitizer {
     private val codeBlockRegex = Regex("```[\\s\\S]*?```|`[^`]+`")
     private val htmlTagRegex = Regex("<[^>]+>")
-    private val cssBraceRegex = Regex("[a-zA-Z0-9.#_-]+\\s*\\{[^}]*}")
+    @Suppress("RegExpRedundantEscape")
+    private val cssBraceRegex = Regex("[a-zA-Z0-9.#_-]+\\s*\\{[^}]*\\}")
 
     fun extractVisibleProse(raw: String): String {
         if (raw.isBlank()) return ""

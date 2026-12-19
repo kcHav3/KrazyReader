@@ -35,6 +35,7 @@ enum class BookFormat(
     XHTML(listOf("xhtml", "xht"), listOf("application/xhtml+xml"), ViewerCategory.REFLOWABLE, "XHTML"),
     RTF(listOf("rtf"), listOf("application/rtf", "text/rtf"), ViewerCategory.REFLOWABLE, "RTF"),
     MD(listOf("md", "mdown", "markdown"), listOf("text/markdown", "text/x-markdown"), ViewerCategory.REFLOWABLE, "MD"),
+    TXT(listOf("txt"), listOf("text/plain"), ViewerCategory.REFLOWABLE, "TXT"),
     CSV(listOf("csv"), listOf("text/csv", "text/comma-separated-values"), ViewerCategory.REFLOWABLE, "CSV"),
     ODT(listOf("odt"), listOf("application/vnd.oasis.opendocument.text"), ViewerCategory.REFLOWABLE, "ODT"),
     FODT(listOf("fodt"), listOf("application/vnd.oasis.opendocument.text-flat-xml"), ViewerCategory.REFLOWABLE, "FODT"),
@@ -68,7 +69,9 @@ enum class BookFormat(
             if (mime.isNullOrBlank()) return null
             val clean = mime.lowercase(Locale.ROOT).substringBefore(';').trim()
             if (clean.startsWith("audio/") || clean == "application/vnd.apple.mpegurl") return AUDIO
-            return entries.firstOrNull { clean in it.mimeTypes }
+            entries.firstOrNull { clean in it.mimeTypes }?.let { return it }
+            if (clean.startsWith("text/")) return TXT
+            return null
         }
 
         val allSupportedExtensions: Set<String> by lazy {
@@ -94,7 +97,7 @@ object FormatSniffer {
         }
 
         BookFormat.fromExtension(ext)?.let { return it }
-        val mime = explicitMime ?: resolver.getType(uri)
+        val mime = explicitMime ?: runCatching { resolver.getType(uri) }.getOrNull()
         return BookFormat.fromMime(mime)
     }
 

@@ -99,25 +99,27 @@ class LibraryScanner(
                 val rootDir = File(folderUri.path ?: folderStr)
                 if (!rootDir.exists() || !rootDir.isDirectory) continue
                 walkLocalDirectory(rootDir) { file ->
-                    val fileUri = Uri.fromFile(file)
-                    val uriStr = fileUri.toString()
-                    val existing = bookDao.getBookByUri(uriStr)
-                    if (existing == null) {
-                        val entity = extractBookEntity(
-                            uri = fileUri,
-                            parentFolderUri = folderStr,
-                            fileNameOverride = file.name,
-                            sizeOverride = file.length(),
-                            modifiedOverride = file.lastModified()
-                        )
-                        if (entity != null) {
-                            bookDao.insertBook(entity)
-                            added++
+                    runCatching {
+                        val fileUri = Uri.fromFile(file)
+                        val uriStr = fileUri.toString()
+                        val existing = bookDao.getBookByUri(uriStr)
+                        if (existing == null) {
+                            val entity = extractBookEntity(
+                                uri = fileUri,
+                                parentFolderUri = folderStr,
+                                fileNameOverride = file.name,
+                                sizeOverride = file.length(),
+                                modifiedOverride = file.lastModified()
+                            )
+                            if (entity != null) {
+                                bookDao.insertBook(entity)
+                                added++
+                                folderBookCount++
+                            }
+                        } else {
+                            if (existing.isMissing) bookDao.setBookMissing(existing.id, false)
                             folderBookCount++
                         }
-                    } else {
-                        if (existing.isMissing) bookDao.setBookMissing(existing.id, false)
-                        folderBookCount++
                     }
                 }
                 folderWatcherDao.upsertFolder(
@@ -129,26 +131,28 @@ class LibraryScanner(
                     )
                 )
             } else {
-                val root = DocumentFile.fromTreeUri(context, folderUri) ?: continue
+                val root = runCatching { DocumentFile.fromTreeUri(context, folderUri) }.getOrNull() ?: continue
                 walkDocumentTree(root) { file ->
-                    val uriStr = file.uri.toString()
-                    val existing = bookDao.getBookByUri(uriStr)
-                    if (existing == null) {
-                        val entity = extractBookEntity(
-                            uri = file.uri,
-                            parentFolderUri = folderStr,
-                            fileNameOverride = file.name,
-                            sizeOverride = file.length(),
-                            modifiedOverride = file.lastModified()
-                        )
-                        if (entity != null) {
-                            bookDao.insertBook(entity)
-                            added++
+                    runCatching {
+                        val uriStr = file.uri.toString()
+                        val existing = bookDao.getBookByUri(uriStr)
+                        if (existing == null) {
+                            val entity = extractBookEntity(
+                                uri = file.uri,
+                                parentFolderUri = folderStr,
+                                fileNameOverride = file.name,
+                                sizeOverride = file.length(),
+                                modifiedOverride = file.lastModified()
+                            )
+                            if (entity != null) {
+                                bookDao.insertBook(entity)
+                                added++
+                                folderBookCount++
+                            }
+                        } else {
+                            if (existing.isMissing) bookDao.setBookMissing(existing.id, false)
                             folderBookCount++
                         }
-                    } else {
-                        if (existing.isMissing) bookDao.setBookMissing(existing.id, false)
-                        folderBookCount++
                     }
                 }
                 folderWatcherDao.upsertFolder(
@@ -213,13 +217,15 @@ class LibraryScanner(
     private suspend fun walkLocalDirectory(dir: File, onFile: suspend (File) -> Unit) {
         val children = runCatching { dir.listFiles() }.getOrNull() ?: return
         for (child in children) {
-            if (child.name.startsWith(".")) continue
-            if (child.isDirectory) {
-                walkLocalDirectory(child, onFile)
-            } else if (child.isFile) {
-                val ext = child.extension.lowercase()
-                if (ext in BookFormat.allSupportedExtensions && ext != "m3u" && ext != "m3u8") {
-                    onFile(child)
+            runCatching {
+                if (child.name.startsWith(".")) return@runCatching
+                if (child.isDirectory) {
+                    walkLocalDirectory(child, onFile)
+                } else if (child.isFile) {
+                    val ext = child.extension.lowercase()
+                    if (ext in BookFormat.allSupportedExtensions && ext != "m3u" && ext != "m3u8") {
+                        onFile(child)
+                    }
                 }
             }
         }
@@ -228,12 +234,16 @@ class LibraryScanner(
     private suspend fun walkDocumentTree(dir: DocumentFile, onFile: suspend (DocumentFile) -> Unit) {
         val children = runCatching { dir.listFiles() }.getOrNull() ?: return
         for (child in children) {
-            if (child.isDirectory) {
-                walkDocumentTree(child, onFile)
-            } else if (child.isFile) {
-                val ext = child.name?.substringAfterLast('.', "")?.lowercase().orEmpty()
-                if (ext in BookFormat.allSupportedExtensions && ext != "m3u" && ext != "m3u8") {
-                    onFile(child)
+            runCatching {
+                if (child.isDirectory) {
+                    walkDocumentTree(child, onFile)
+                } else if (child.isFile) {
+                    val name = child.name ?: return@runCatching
+                    if (name.startsWith(".")) return@runCatching
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    if (ext in BookFormat.allSupportedExtensions && ext != "m3u" && ext != "m3u8") {
+                        onFile(child)
+                    }
                 }
             }
         }
@@ -247,13 +257,21 @@ class LibraryScanner(
         modifiedOverride: Long? = null
     ): BookEntity? {
         val resolver = context.contentResolver
-        val fileName = fileNameOverride ?: FormatSniffer.resolveDisplayName(resolver, uri) ?: "Book"
-        val format = FormatSniffer.sniff(resolver, uri, displayNameOverride = fileName) ?: return null
+        val fileName = fileNameOverride ?: runCatching {
+            FormatSniffer.resolveDisplayName(resolver, uri)
+        }.getOrNull() ?: "Book"
+        val format = runCatching {
+            FormatSniffer.sniff(resolver, uri, displayNameOverride = fileName)
+        }.getOrNull() ?: return null
 
         val sizeBytes = sizeOverride ?: querySizeBytes(uri)
         val now = System.currentTimeMillis()
         val fallbackTitle = fileName.substringBeforeLast('.').ifBlank { fileName }
-        val extracted = LibraryMetadataExtractor.extract(context, uri, format, fallbackTitle)
+        val extracted = runCatching {
+            LibraryMetadataExtractor.extract(context, uri, format, fallbackTitle)
+        }.getOrElse {
+            krazy.books.reader.data.scanner.ExtractedLibraryMetadata(title = fallbackTitle)
+        }
 
         return BookEntity(
             uriString = uri.toString(),

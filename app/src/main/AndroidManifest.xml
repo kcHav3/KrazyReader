@@ -89,6 +89,7 @@
                 <data android:mimeType="application/rtf" />
                 <data android:mimeType="text/rtf" />
                 <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/plain" />
                 <data android:mimeType="text/csv" />
                 <data android:mimeType="audio/*" />
                 <data android:mimeType="audio/x-mpegurl" />
@@ -120,6 +121,7 @@
                 <data android:pathPattern=".*\\.md" />
                 <data android:pathPattern=".*\\.mdown" />
                 <data android:pathPattern=".*\\.markdown" />
+                <data android:pathPattern=".*\\.txt" />
                 <data android:pathPattern=".*\\.csv" />
                 <data android:pathPattern=".*\\.odt" />
                 <data android:pathPattern=".*\\.fodt" />

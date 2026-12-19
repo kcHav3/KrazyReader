@@ -278,6 +278,12 @@ class ReflowableBookEngine(
                 } ?: throw ReaderException.CorruptArchive("Cannot read Markdown stream")
                 registerConvertedChapters(conv.metadata, conv.chapters)
             }
+            BookFormat.TXT -> {
+                val conv = resolver.openInputStream(uri)?.use {
+                    FormatConverters.convertPlainText(it, fallbackName, noLimit)
+                } ?: throw ReaderException.CorruptArchive("Cannot read TXT stream")
+                registerConvertedChapters(conv.metadata, conv.chapters)
+            }
             BookFormat.CSV -> {
                 val conv = resolver.openInputStream(uri)?.use {
                     FormatConverters.convertCsv(it, fallbackName, noLimit)
