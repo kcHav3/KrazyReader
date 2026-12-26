@@ -45,16 +45,12 @@ set(CRENGINE_PREFIX "${CMAKE_BINARY_DIR}/crengine-prefix")
 
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     set(KRAZY_AUTOTOOLS_HOST "aarch64-linux-android")
-    set(KRAZY_AUTOTOOLS_COMPILER_TARGET "aarch64-linux-android")
 elseif(ANDROID_ABI STREQUAL "armeabi-v7a")
     set(KRAZY_AUTOTOOLS_HOST "arm-linux-androideabi")
-    set(KRAZY_AUTOTOOLS_COMPILER_TARGET "armv7a-linux-androideabi")
 elseif(ANDROID_ABI STREQUAL "x86_64")
     set(KRAZY_AUTOTOOLS_HOST "x86_64-linux-android")
-    set(KRAZY_AUTOTOOLS_COMPILER_TARGET "x86_64-linux-android")
 elseif(ANDROID_ABI STREQUAL "x86")
     set(KRAZY_AUTOTOOLS_HOST "i686-linux-android")
-    set(KRAZY_AUTOTOOLS_COMPILER_TARGET "i686-linux-android")
 else()
     message(FATAL_ERROR "Unsupported ANDROID_ABI=${ANDROID_ABI}")
 endif()
@@ -68,6 +64,25 @@ set(KRAZY_MAKE_PROGRAM "${KRAZY_NDK_ROOT}/prebuilt/linux-x86_64/bin/make")
 if(NOT EXISTS "${KRAZY_MAKE_PROGRAM}")
     message(FATAL_ERROR "NDK make not found at ${KRAZY_MAKE_PROGRAM}")
 endif()
+set(KRAZY_TOOLCHAIN_BIN "${KRAZY_NDK_ROOT}/toolchains/llvm/prebuilt/linux-x86_64/bin")
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    set(KRAZY_AUTOTOOLS_CC "${KRAZY_TOOLCHAIN_BIN}/aarch64-linux-android${KRAZY_ANDROID_API}-clang")
+    set(KRAZY_AUTOTOOLS_CXX "${KRAZY_TOOLCHAIN_BIN}/aarch64-linux-android${KRAZY_ANDROID_API}-clang++")
+elseif(ANDROID_ABI STREQUAL "armeabi-v7a")
+    set(KRAZY_AUTOTOOLS_CC "${KRAZY_TOOLCHAIN_BIN}/armv7a-linux-androideabi${KRAZY_ANDROID_API}-clang")
+    set(KRAZY_AUTOTOOLS_CXX "${KRAZY_TOOLCHAIN_BIN}/armv7a-linux-androideabi${KRAZY_ANDROID_API}-clang++")
+elseif(ANDROID_ABI STREQUAL "x86_64")
+    set(KRAZY_AUTOTOOLS_CC "${KRAZY_TOOLCHAIN_BIN}/x86_64-linux-android${KRAZY_ANDROID_API}-clang")
+    set(KRAZY_AUTOTOOLS_CXX "${KRAZY_TOOLCHAIN_BIN}/x86_64-linux-android${KRAZY_ANDROID_API}-clang++")
+elseif(ANDROID_ABI STREQUAL "x86")
+    set(KRAZY_AUTOTOOLS_CC "${KRAZY_TOOLCHAIN_BIN}/i686-linux-android${KRAZY_ANDROID_API}-clang")
+    set(KRAZY_AUTOTOOLS_CXX "${KRAZY_TOOLCHAIN_BIN}/i686-linux-android${KRAZY_ANDROID_API}-clang++")
+endif()
+foreach(krazy_autotools_compiler IN LISTS KRAZY_AUTOTOOLS_CC KRAZY_AUTOTOOLS_CXX)
+    if(NOT EXISTS "${krazy_autotools_compiler}")
+        message(FATAL_ERROR "NDK autotools compiler not found at ${krazy_autotools_compiler}")
+    endif()
+endforeach()
 
 set(KRAZY_TOOLCHAIN_ARGS
     -DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}
@@ -133,7 +148,7 @@ endfunction()
 function(krazy_add_autotools_external name source_dir lib_name)
     set(prefix "${THIRD_PARTY_PREFIX}")
     set(binary_dir "${CMAKE_BINARY_DIR}/external/${name}")
-    set(cflags "-O2 -fPIC --target=${KRAZY_AUTOTOOLS_COMPILER_TARGET}${KRAZY_ANDROID_API} --sysroot=${CMAKE_SYSROOT}")
+    set(cflags "-O2 -fPIC")
     set(make_path "${KRAZY_NDK_ROOT}/prebuilt/linux-x86_64/bin")
     foreach(generated_file aclocal.m4 Makefile.in configure config.h.in)
         if(EXISTS "${source_dir}/${generated_file}")
@@ -163,8 +178,8 @@ function(krazy_add_autotools_external name source_dir lib_name)
         BINARY_DIR "${binary_dir}"
         CONFIGURE_COMMAND
             ${CMAKE_COMMAND} -E env
-                CC=${CMAKE_C_COMPILER}
-                CXX=${CMAKE_CXX_COMPILER}
+                CC=${KRAZY_AUTOTOOLS_CC}
+                CXX=${KRAZY_AUTOTOOLS_CXX}
                 AR=${CMAKE_AR}
                 RANLIB=${CMAKE_RANLIB}
                 CFLAGS=${cflags}
